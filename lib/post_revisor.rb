@@ -199,12 +199,30 @@ class PostRevisor
       return
     end
 
+    audiences = small_action_audiences
+    old_category = nil unless audiences.all? { |audience|
+      audience[:category_ids].include?(old_category.id)
+    }
+    new_category = nil unless audiences.all? { |audience|
+      audience[:category_ids].include?(new_category.id)
+    }
+    return if !old_category && !new_category
+
+    translation =
+      if old_category && new_category
+        "topic_category_changed"
+      elsif old_category
+        "topic_category_changed_from"
+      else
+        "topic_category_changed_to"
+      end
+
     topic.add_moderator_post(
       user,
       I18n.t(
-        "topic_category_changed",
-        from: "##{old_category.slug_ref}",
-        to: "##{new_category.slug_ref}",
+        translation,
+        from: old_category && "##{old_category.slug_ref}",
+        to: new_category && "##{new_category.slug_ref}",
       ),
       post_type: Post.types[:whisper],
       action_code: "category_changed",
@@ -217,6 +235,17 @@ class PostRevisor
       return
     end
 
+    visible_tags = Tag.where_name(added_tags + removed_tags)
+    small_action_audiences.each do |audience|
+      next if audience[:group_ids].include?(Group::AUTO_GROUPS[:admins])
+      visible_tags =
+        visible_tags.where(id: DiscourseTagging.visible_tags_for_groups(**audience).select(:id))
+    end
+    visible_tag_names = visible_tags.pluck(:name)
+    added_tags &= visible_tag_names
+    removed_tags &= visible_tag_names
+    return if added_tags.empty? && removed_tags.empty?
+
     topic.add_moderator_post(
       user,
       tags_changed_raw(added: added_tags, removed: removed_tags),
@@ -228,6 +257,34 @@ class PostRevisor
       },
     )
   end
+
+  def self.small_action_audiences
+    # admins can read whispers without belonging to a configured group
+    (SiteSetting.whispers_allowed_groups_map | [Group::AUTO_GROUPS[:admins]]).map do |group_id|
+      group_ids = [group_id, Group::AUTO_GROUPS[:everyone], Group::AUTO_GROUPS[:trust_level_0]]
+      if Group::AUTO_GROUPS.values_at(:admins, :moderators).include?(group_id)
+        group_ids << Group::AUTO_GROUPS[:staff]
+      elsif Group.trust_group_ids.include?(group_id)
+        group_ids |= Group.desired_trust_level_groups(group_id - Group::AUTO_GROUPS[:trust_level_0])
+      end
+
+      categories = Category.all
+      unless group_id == Group::AUTO_GROUPS[:admins] &&
+               !SiteSetting.suppress_secured_categories_from_admin
+        categories =
+          Category.where(read_restricted: false).or(
+            Category.where(
+              id:
+                CategoryGroup.where(
+                  group_id: group_ids + [Group::AUTO_GROUPS[:logged_in_users]],
+                ).select(:category_id),
+            ),
+          )
+      end
+      { group_ids:, category_ids: categories.pluck(:id) }
+    end
+  end
+  private_class_method :small_action_audiences
 
   def self.tags_changed_raw(added:, removed:)
     if removed.present? && added.present?

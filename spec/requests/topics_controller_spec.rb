@@ -2432,6 +2432,230 @@ RSpec.describe TopicsController do
   end
 
   describe "#update" do
+    context "when creating change whispers" do
+      fab!(:helper_group, :group)
+      fab!(:helper) { Fabricate(:user, groups: [helper_group]) }
+      fab!(:change_post, :post)
+      fab!(:hidden_tag) { Fabricate(:tag, name: "escalated-legal") }
+      fab!(:visible_tag) { Fabricate(:tag, name: "billing-猫") }
+
+      before do
+        SiteSetting.tagging_enabled = true
+        SiteSetting.create_post_for_category_and_tag_changes = true
+        SiteSetting.whispers_allowed_groups = "#{Group::AUTO_GROUPS[:staff]}|#{helper_group.id}"
+        SiteSetting.editing_grace_period = 0
+        Fabricate(:tag_group, tags: [hidden_tag], permissions: { "staff" => 1 })
+        sign_in(admin)
+      end
+
+      it "does not create whispers for hidden tag additions or removals" do
+        put "/t/#{change_post.topic_id}.json", params: { tags: [hidden_tag.name] }
+
+        expect(response.status).to eq(200)
+        expect(change_post.topic.reload.tags).to contain_exactly(hidden_tag)
+        expect(change_post.topic.posts.where(action_code: "tags_changed")).not_to exist
+
+        sign_in(helper)
+        get "/t/#{change_post.topic_id}.json"
+
+        expect(response.status).to eq(200)
+        expect(response.parsed_body["tags"]).to eq([])
+        expect(response.body).not_to include(hidden_tag.name)
+
+        sign_in(admin)
+        put "/t/#{change_post.topic_id}.json", params: { tags: [""] }
+
+        expect(response.status).to eq(200)
+        expect(change_post.topic.reload.tags).to be_empty
+        expect(change_post.topic.posts.where(action_code: "tags_changed")).not_to exist
+      end
+
+      it "keeps visible tag changes without naming hidden tags" do
+        put "/t/#{change_post.topic_id}.json", params: { tags: [hidden_tag.name, visible_tag.name] }
+
+        expect(response.status).to eq(200)
+        whisper = change_post.topic.posts.find_by!(action_code: "tags_changed")
+        expect(whisper.raw).to eq(I18n.t("topic_tag_changed.added", added: "##{visible_tag.name}"))
+        expect(Array(whisper.custom_fields["tags_added"])).to eq([visible_tag.name])
+
+        sign_in(helper)
+        get "/t/#{change_post.topic_id}.json"
+
+        expect(response.status).to eq(200)
+        expect(response.parsed_body["post_stream"]["posts"].map { |post| post["id"] }).to include(
+          whisper.id,
+        )
+        expect(response.body).to include(visible_tag.name)
+        expect(response.body).not_to include(hidden_tag.name)
+      end
+
+      it "does not name a private category when moving a topic to a public category" do
+        private_category =
+          Fabricate(:private_category, name: "Secret Project", group: Group[:staff])
+        change_post.topic.update!(category: private_category)
+
+        put "/t/#{change_post.topic_id}.json", params: { category_id: category.id }
+
+        expect(response.status).to eq(200)
+        whisper = change_post.topic.posts.find_by!(action_code: "category_changed")
+        expect(whisper.raw).to eq(I18n.t("topic_category_changed_to", to: "##{category.slug_ref}"))
+
+        sign_in(helper)
+        get "/t/#{change_post.topic_id}.json"
+
+        expect(response.status).to eq(200)
+        expect(response.parsed_body["category_id"]).to eq(category.id)
+        expect(response.body).not_to include(private_category.name)
+        expect(response.body).not_to include(private_category.slug)
+
+        sign_in(admin)
+        put "/t/#{change_post.topic_id}.json", params: { category_id: private_category.id }
+
+        expect(response.status).to eq(200)
+        expect(
+          change_post.topic.posts.where(action_code: "category_changed").order(:id).pluck(:raw),
+        ).to eq(
+          [
+            I18n.t("topic_category_changed_to", to: "##{category.slug_ref}"),
+            I18n.t("topic_category_changed_from", from: "##{category.slug_ref}"),
+          ],
+        )
+      end
+
+      it "keeps restricted names when all whisper readers can see them" do
+        SiteSetting.whispers_allowed_groups = Group::AUTO_GROUPS[:staff]
+        private_category = Fabricate(:private_category, group: Group[:staff])
+        change_post.topic.update!(category: private_category)
+
+        put "/t/#{change_post.topic_id}.json",
+            params: {
+              tags: [hidden_tag.name],
+              category_id: category.id,
+            }
+
+        expect(response.status).to eq(200)
+        tag_whisper = change_post.topic.posts.find_by!(action_code: "tags_changed")
+        expect(tag_whisper.raw).to eq(
+          I18n.t("topic_tag_changed.added", added: "##{hidden_tag.name}"),
+        )
+        category_whisper = change_post.topic.posts.find_by!(action_code: "category_changed")
+        expect(category_whisper.raw).to eq(
+          I18n.t(
+            "topic_category_changed",
+            from: "##{private_category.slug_ref}",
+            to: "##{category.slug_ref}",
+          ),
+        )
+      end
+
+      it "keeps names that every configured reader group can see" do
+        hidden_tag.tag_groups.first.update!(permissions: { "staff" => 1, helper_group.name => 3 })
+        private_category = Fabricate(:private_category, group: helper_group)
+        private_category.set_permissions(helper_group.name => :full, "staff" => :full)
+        private_category.save!
+        change_post.topic.update!(category: private_category)
+
+        put "/t/#{change_post.topic_id}.json",
+            params: {
+              tags: [hidden_tag.name],
+              category_id: category.id,
+            }
+
+        expect(response.status).to eq(200)
+        tag_whisper = change_post.topic.posts.find_by!(action_code: "tags_changed")
+        expect(tag_whisper.raw).to eq(
+          I18n.t("topic_tag_changed.added", added: "##{hidden_tag.name}"),
+        )
+        category_whisper = change_post.topic.posts.find_by!(action_code: "category_changed")
+        expect(category_whisper.raw).to eq(
+          I18n.t(
+            "topic_category_changed",
+            from: "##{private_category.slug_ref}",
+            to: "##{category.slug_ref}",
+          ),
+        )
+      end
+
+      it "preserves permissions inherited from lower trust levels" do
+        SiteSetting.whispers_allowed_groups = Group::AUTO_GROUPS[:trust_level_4]
+        Fabricate(:tag_group, tags: [visible_tag], permissions: { "trust_level_2" => 3 })
+        private_category = Fabricate(:private_category, group: Group[:trust_level_2])
+        change_post.topic.update!(category: private_category)
+
+        put "/t/#{change_post.topic_id}.json",
+            params: {
+              tags: [visible_tag.name],
+              category_id: category.id,
+            }
+
+        expect(response.status).to eq(200)
+        expect(change_post.topic.posts.find_by!(action_code: "tags_changed").raw).to eq(
+          I18n.t("topic_tag_changed.added", added: "##{visible_tag.name}"),
+        )
+        expect(change_post.topic.posts.find_by!(action_code: "category_changed").raw).to eq(
+          I18n.t(
+            "topic_category_changed",
+            from: "##{private_category.slug_ref}",
+            to: "##{category.slug_ref}",
+          ),
+        )
+      end
+
+      it "does not grant higher trust-level permissions to lower trust-level readers" do
+        SiteSetting.whispers_allowed_groups = Group::AUTO_GROUPS[:trust_level_2]
+        hidden_tag.tag_groups.first.update!(permissions: { "trust_level_4" => 3 })
+        private_category = Fabricate(:private_category, group: Group[:trust_level_4])
+        change_post.topic.update!(category: private_category)
+
+        put "/t/#{change_post.topic_id}.json",
+            params: {
+              tags: [hidden_tag.name],
+              category_id: category.id,
+            }
+
+        expect(response.status).to eq(200)
+        expect(change_post.topic.posts.where(action_code: "tags_changed")).not_to exist
+        expect(change_post.topic.posts.find_by!(action_code: "category_changed").raw).to eq(
+          I18n.t("topic_category_changed_to", to: "##{category.slug_ref}"),
+        )
+      end
+
+      it "checks category access for tags restricted only by category bindings" do
+        private_category = Fabricate(:private_category, group: Group[:staff])
+        CategoryTag.create!(category: private_category, tag: visible_tag)
+        change_post.topic.tags << visible_tag
+
+        put "/t/#{change_post.topic_id}.json", params: { tags: [""] }
+
+        expect(response.status).to eq(200)
+        expect(change_post.topic.reload.tags).to be_empty
+        expect(change_post.topic.posts.where(action_code: "tags_changed")).not_to exist
+
+        private_category.set_permissions("staff" => :full, helper_group.name => :full)
+        private_category.save!
+        change_post.topic.tags << visible_tag
+        put "/t/#{change_post.topic_id}.json", params: { tags: [""] }
+
+        expect(response.status).to eq(200)
+        expect(change_post.topic.reload.tags).to be_empty
+        expect(change_post.topic.posts.find_by!(action_code: "tags_changed").raw).to eq(
+          I18n.t("topic_tag_changed.removed", removed: "##{visible_tag.name}"),
+        )
+      end
+
+      it "does not create a whisper when neither category is visible to all readers" do
+        old_category = Fabricate(:private_category, group: Group[:staff])
+        new_category = Fabricate(:private_category, group: Group[:staff])
+        change_post.topic.update!(category: old_category)
+
+        put "/t/#{change_post.topic_id}.json", params: { category_id: new_category.id }
+
+        expect(response.status).to eq(200)
+        expect(change_post.topic.reload.category).to eq(new_category)
+        expect(change_post.topic.posts.where(action_code: "category_changed")).not_to exist
+      end
+    end
+
     it "does not update a topic for an anonymous user" do
       put "/t/1.json", params: { slug: "xyz" }
       expect(response.status).to eq(403)
