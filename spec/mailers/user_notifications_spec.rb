@@ -1455,6 +1455,51 @@ RSpec.describe UserNotifications do
     let(:user) { Fabricate(:user) }
     let(:notification) { Fabricate(:posted_notification, user: user, post: response) }
 
+    it "omits helper-only names from change whispers in staff email context" do
+      helpers = Fabricate(:group)
+      admin = Fabricate(:admin)
+      moderator = Fabricate(:moderator)
+      private_category = Fabricate(:private_category, group: helpers)
+      public_category = Fabricate(:category)
+      tag = Fabricate(:tag, name: "helper-only-tag")
+      Fabricate(:tag_group, tags: [tag], permissions: { helpers.name => 1 })
+      SiteSetting.tagging_enabled = true
+      SiteSetting.create_post_for_category_and_tag_changes = true
+      SiteSetting.whispers_allowed_groups = helpers.id.to_s
+      SiteSetting.email_posts_context = 5
+      moderator.user_option.update!(
+        email_previous_replies: UserOption.previous_replies_type[:always],
+      )
+      first = create_post(user: admin, category: private_category.id, raw: "Visible email context.")
+
+      PostRevisor.new(first).revise!(admin, tags: [tag.name], category_id: public_category.id)
+      reply = create_post(user: admin, topic_id: first.topic_id, raw: "A later public reply.")
+      TopicUser.change(
+        moderator.id,
+        first.topic_id,
+        notification_level: TopicUser.notification_levels[:watching],
+      )
+
+      mail =
+        UserNotifications.user_posted(
+          moderator,
+          post: reply,
+          notification_type: Notification.types[:posted],
+          notification_data_hash: {
+            original_username: admin.username,
+            topic_title: first.topic.title,
+          },
+        )
+
+      expect(moderator.whisperer?).to eq(false)
+      [mail.text_part.body.decoded, mail.html_part.body.decoded].each do |body|
+        expect(body).to include(first.raw)
+        expect(body).to include(public_category.slug_ref)
+        expect(body).not_to include(tag.name)
+        expect(body).not_to include(private_category.slug_ref)
+      end
+    end
+
     it "generates a correct email" do
       SiteSetting.enable_names = false
       mail =

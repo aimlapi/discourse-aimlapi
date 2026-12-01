@@ -259,8 +259,9 @@ class PostRevisor
   end
 
   def self.small_action_audiences
-    # admins can read whispers without belonging to a configured group
-    (SiteSetting.whispers_allowed_groups_map | [Group::AUTO_GROUPS[:admins]]).map do |group_id|
+    # staff receive whisper email context without configured whisper access
+    implicit_groups = Group::AUTO_GROUPS.values_at(:admins, :moderators)
+    (SiteSetting.whispers_allowed_groups_map | implicit_groups).map do |group_id|
       group_ids = [group_id, Group::AUTO_GROUPS[:everyone], Group::AUTO_GROUPS[:trust_level_0]]
       if Group::AUTO_GROUPS.values_at(:admins, :moderators).include?(group_id)
         group_ids << Group::AUTO_GROUPS[:staff]

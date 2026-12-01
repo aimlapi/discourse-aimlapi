@@ -2523,8 +2523,9 @@ RSpec.describe TopicsController do
       end
 
       it "keeps restricted names when all whisper readers can see them" do
-        SiteSetting.whispers_allowed_groups = Group::AUTO_GROUPS[:staff]
-        private_category = Fabricate(:private_category, group: Group[:staff])
+        SiteSetting.whispers_allowed_groups = Group::AUTO_GROUPS[:moderators]
+        hidden_tag.tag_groups.first.update!(permissions: { "moderators" => 1 })
+        private_category = Fabricate(:private_category, group: Group[:moderators])
         change_post.topic.update!(category: private_category)
 
         put "/t/#{change_post.topic_id}.json",
@@ -2578,8 +2579,17 @@ RSpec.describe TopicsController do
 
       it "preserves permissions inherited from lower trust levels" do
         SiteSetting.whispers_allowed_groups = Group::AUTO_GROUPS[:trust_level_4]
-        Fabricate(:tag_group, tags: [visible_tag], permissions: { "trust_level_2" => 3 })
+        Fabricate(
+          :tag_group,
+          tags: [visible_tag],
+          permissions: {
+            "trust_level_2" => 3,
+            "staff" => 3,
+          },
+        )
         private_category = Fabricate(:private_category, group: Group[:trust_level_2])
+        private_category.set_permissions("trust_level_2" => :full, "staff" => :full)
+        private_category.save!
         change_post.topic.update!(category: private_category)
 
         put "/t/#{change_post.topic_id}.json",
@@ -2603,8 +2613,10 @@ RSpec.describe TopicsController do
 
       it "does not grant higher trust-level permissions to lower trust-level readers" do
         SiteSetting.whispers_allowed_groups = Group::AUTO_GROUPS[:trust_level_2]
-        hidden_tag.tag_groups.first.update!(permissions: { "trust_level_4" => 3 })
+        hidden_tag.tag_groups.first.update!(permissions: { "trust_level_4" => 3, "staff" => 3 })
         private_category = Fabricate(:private_category, group: Group[:trust_level_4])
+        private_category.set_permissions("trust_level_4" => :full, "staff" => :full)
+        private_category.save!
         change_post.topic.update!(category: private_category)
 
         put "/t/#{change_post.topic_id}.json",
