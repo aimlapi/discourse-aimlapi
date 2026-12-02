@@ -107,6 +107,34 @@ RSpec.describe DiscourseAi::Completions::LlmPresets do
         described_class.find_model("open_router", "deepseek/deepseek-v4-flash-vision-exp"),
       ).to include(vision_enabled: true)
     end
+
+    it "includes the AI/ML API preset without a configurable endpoint" do
+      preset = described_class.find_provider("aimlapi")
+
+      expect(preset).to include(
+        provider: "aimlapi",
+        tokenizer: DiscourseAi::Tokenizer::OpenAiTokenizer,
+      )
+      expect(preset).not_to have_key(:endpoint)
+      expect(preset[:models].pluck(:name)).to eq(
+        %w[
+          openai/gpt-5.6-terra
+          openai/gpt-5.6-luna
+          anthropic/claude-sonnet-5
+          google/gemini-3.8-flash
+          z-ai/glm-5.3-flash
+        ],
+      )
+      expect(preset[:models]).to all(include(vision_enabled: true))
+      expect(preset[:models]).to all(satisfy { |model| !model.key?(:endpoint) })
+      expect(described_class.find_model("aimlapi", "openai/gpt-5.6-luna")).to include(
+        tokens: 1_050_000,
+        max_output_tokens: 128_000,
+        input_cost: 0.20,
+        cached_input_cost: 0.02,
+        output_cost: 1.20,
+      )
+    end
   end
 
   describe ".all" do

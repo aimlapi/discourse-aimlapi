@@ -9,7 +9,7 @@ module DiscourseAi
             return false if llm_model.url.to_s.include?("/v1/responses")
 
             llm_model.provider == "open_router" || llm_model.provider == "open_ai" ||
-              llm_model.provider == "azure"
+              llm_model.provider == "azure" || llm_model.provider == "aimlapi"
           end
         end
 

@@ -1901,6 +1901,11 @@ en:
           open_router-moonshotai-kimi-k3: "Frontier multimodal model for complex coding, repository navigation, and long-running agents"
           open_router-minimax-minimax-m3: "Long-context multimodal model for sustained coding, tool use, and multi-step agents"
           open_router-x-ai-grok-4-6: "Frontier multimodal reasoning model for coding, tool use, and long-context workloads"
+          aimlapi-openai-gpt-5-6-terra: "GPT-5.6 Terra through AI/ML API for coding, tool use, and multi-step agents"
+          aimlapi-openai-gpt-5-6-luna: "Low-cost GPT-5.6 model through AI/ML API for high-volume tasks"
+          aimlapi-anthropic-claude-sonnet-5: "Claude Sonnet 5 through AI/ML API for reasoning, coding, and long documents"
+          aimlapi-google-gemini-3-8-flash: "Gemini 3.8 Flash through AI/ML API for fast multimodal and agentic workloads"
+          aimlapi-z-ai-glm-5-3-flash: "Inexpensive multimodal reasoning model through AI/ML API for coding and agents"
 
         preseeded_model_description: "Pre-configured open-source model utilizing %{model}"
 
@@ -1955,6 +1960,7 @@ en:
           mistral: "Mistral"
           open_router: "OpenRouter"
           groq: "Groq"
+          aimlapi: "AI/ML API"
           fake: "Custom"
 
         provider_fields:

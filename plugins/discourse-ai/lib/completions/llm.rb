@@ -39,6 +39,7 @@ module DiscourseAi
             mistral
             open_router
             groq
+            aimlapi
           ]
           if !Rails.env.production?
             providers << "fake"

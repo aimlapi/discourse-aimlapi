@@ -40,6 +40,15 @@ Fabricator(:open_router_model, from: :llm_model) do
   url "https://openrouter.ai/api/v1/chat/completions"
 end
 
+Fabricator(:aimlapi_model, from: :llm_model) do
+  display_name "AI/ML API"
+  name "openai/gpt-5.6-luna"
+  provider "aimlapi"
+  tokenizer "DiscourseAi::Tokenizer::OpenAiTokenizer"
+  max_prompt_tokens 64_000
+  url nil
+end
+
 Fabricator(:vllm_model, from: :llm_model) do
   display_name "Llama 3.1 vLLM"
   name "meta-llama/Meta-Llama-3.1-70B-Instruct"

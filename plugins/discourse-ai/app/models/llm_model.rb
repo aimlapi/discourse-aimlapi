@@ -472,6 +472,23 @@ class LlmModel < ActiveRecord::Base
         disable_temperature: :checkbox,
         disable_top_p: :checkbox,
       },
+      aimlapi: {
+        disable_native_tools: :checkbox,
+        reasoning_effort: {
+          type: :enum,
+          values: %w[default none minimal low medium high xhigh],
+          default: "default",
+        },
+        disable_temperature: {
+          type: :checkbox,
+          hidden_if: :reasoning_effort,
+        },
+        disable_top_p: {
+          type: :checkbox,
+          hidden_if: :reasoning_effort,
+        },
+        disable_streaming: :checkbox,
+      },
     }
 
     unless SiteSetting.ai_llm_temperature_top_p_enabled

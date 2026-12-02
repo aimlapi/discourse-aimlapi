@@ -31,6 +31,7 @@ module DiscourseAi
             google_vertex_ai_preset,
             open_ai_preset,
             open_router_preset,
+            aimlapi_preset,
           ].freeze
         end
 
@@ -279,6 +280,71 @@ module DiscourseAi
             tokenizer: DiscourseAi::Tokenizer::OpenAiTokenizer,
             endpoint: "https://openrouter.ai/api/v1/chat/completions",
             provider: "open_router",
+          }
+        end
+
+        # AI/ML API is OpenAI compatible and always sends requests to
+        # https://api.aimlapi.com, so no endpoint is configured here.
+        def aimlapi_preset
+          {
+            id: "aimlapi",
+            models: [
+              model(
+                name: "openai/gpt-5.6-terra",
+                tokens: 1_050_000,
+                display_name: "GPT-5.6 Terra",
+                max_output_tokens: 128_000,
+                input_cost: 2.0,
+                cached_input_cost: 0.20,
+                cache_write_cost: 2.50,
+                output_cost: 12.0,
+                vision_enabled: true,
+              ),
+              model(
+                name: "openai/gpt-5.6-luna",
+                tokens: 1_050_000,
+                display_name: "GPT-5.6 Luna",
+                max_output_tokens: 128_000,
+                input_cost: 0.20,
+                cached_input_cost: 0.02,
+                cache_write_cost: 0.25,
+                output_cost: 1.20,
+                vision_enabled: true,
+              ),
+              model(
+                name: "anthropic/claude-sonnet-5",
+                tokens: 1_000_000,
+                display_name: "Claude Sonnet 5",
+                max_output_tokens: 128_000,
+                input_cost: 2.0,
+                cached_input_cost: 0.20,
+                cache_write_cost: 2.50,
+                output_cost: 10.0,
+                vision_enabled: true,
+              ),
+              model(
+                name: "google/gemini-3.8-flash",
+                tokens: 1_048_576,
+                display_name: "Gemini 3.8 Flash",
+                max_output_tokens: 65_536,
+                input_cost: 0.75,
+                cached_input_cost: 0.075,
+                output_cost: 3.75,
+                vision_enabled: true,
+              ),
+              model(
+                name: "z-ai/glm-5.3-flash",
+                tokens: 1_048_576,
+                display_name: "Z.AI GLM 5.3 Flash",
+                max_output_tokens: 131_072,
+                input_cost: 0.12,
+                cached_input_cost: 0.024,
+                output_cost: 0.40,
+                vision_enabled: true,
+              ),
+            ],
+            tokenizer: DiscourseAi::Tokenizer::OpenAiTokenizer,
+            provider: "aimlapi",
           }
         end
 
