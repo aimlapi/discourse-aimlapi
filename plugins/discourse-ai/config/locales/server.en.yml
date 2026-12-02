@@ -421,6 +421,10 @@ en:
           name: "Exchange rate"
         stock_quote:
           name: "Stock quote (AlphaVantage)"
+        web_search_aimlapi:
+          name: "Web search (AI/ML API)"
+        browse_web_aimlapi:
+          name: "Browse web (AI/ML API)"
         image_generation_category:
           name: "Image generation..."
         image_generation_custom:

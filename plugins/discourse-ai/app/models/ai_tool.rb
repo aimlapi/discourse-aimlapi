@@ -338,6 +338,30 @@ class AiTool < ActiveRecord::Base
           script: "#{preamble}\n#{load_script("presets/stock_quote.js")}",
           summary: "Get real-time stock quotes using AlphaVantage API",
         },
+        {
+          preset_id: "web_search_aimlapi",
+          name: "Web Search (AI/ML API)",
+          tool_name: "web_search",
+          description: "Search the web and return ranked results with page text",
+          parameters: [
+            { name: "query", type: "string", required: true, description: "The search query" },
+          ],
+          secret_contracts: [{ alias: "aimlapi_api_key" }],
+          script: "#{preamble}\n#{load_script("presets/web_search_aimlapi.js")}",
+          summary: "Search the web using AI/ML API",
+        },
+        {
+          preset_id: "browse_web_aimlapi",
+          name: "Browse Web (AI/ML API)",
+          tool_name: "browse_web",
+          description: "Browse the web as a markdown document",
+          parameters: [
+            { name: "url", type: "string", required: true, description: "The URL to browse" },
+          ],
+          secret_contracts: [{ alias: "aimlapi_api_key" }],
+          script: "#{preamble}\n#{load_script("presets/browse_web_aimlapi.js")}",
+          summary: "Read a web page as Markdown using AI/ML API",
+        },
       ] + image_generation_presets +
         [
           {
